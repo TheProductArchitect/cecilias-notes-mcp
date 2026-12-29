@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { zodToJsonSchema } from 'zod-to-json-schema'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 
 // ── Block schemas (shared between create_notebook and append_to_notebook) ───
@@ -113,13 +112,10 @@ export const listSubjectsSchema = z.object({}).describe('No input.')
 
 /**
  * Convert a zod schema into the JSON Schema shape MCP expects for `tool.inputSchema`.
- * Strips wrapper metadata zod-to-json-schema adds ($schema, $ref into definitions).
+ * Strips the `$schema` wrapper key.
  */
 export function toolInputSchema(schema: z.ZodTypeAny): Tool['inputSchema'] {
-  // Cast to any to keep zod-to-json-schema's generics from blowing up on the
-  // discriminated-union (TS2589) — runtime behaviour is unaffected.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = zodToJsonSchema(schema as any, { target: 'jsonSchema7', $refStrategy: 'none' }) as Record<string, unknown>
+  const json = z.toJSONSchema(schema, { target: 'draft-7' }) as Record<string, unknown>
   delete json.$schema
   delete json.default
   // MCP expects type === 'object' at the top level.
@@ -139,8 +135,8 @@ export function validate<S extends z.ZodTypeAny>(
   if (result.success) {
     return { success: true, data: result.data as z.infer<S> }
   }
-  const messages = result.error.errors
-    .map((e: z.ZodIssue) => `  • ${e.path.join('.')}: ${e.message}`)
+  const messages = result.error.issues
+    .map(e => `  • ${e.path.join('.')}: ${e.message}`)
     .join('\n')
   return {
     success: false,
