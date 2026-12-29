@@ -37,7 +37,7 @@ export const listNotebooks: ToolDefinition = {
           type: 'text' as const,
           text: JSON.stringify({
             count: notebooks.length,
-            notebooks: notebooks.map(({ path: _, ...n }) => n)
+            notebooks
           }, null, 2)
         }]
       }

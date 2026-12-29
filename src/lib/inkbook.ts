@@ -20,7 +20,7 @@ import {
   getInboxNotebookPath,
   getInboxRequestPath,
   getUniqueInboxTitlePath,
-  findInboxNotebookById
+  findInboxNotebookPaths
 } from './icloud'
 
 // ── Read ────────────────────────────────────────────────────────────────────
@@ -47,16 +47,61 @@ export function readInkbookFile(filePath: string): Inkbook {
 }
 
 /**
- * Resolve a notebook by id, preferring the app-maintained mirror but falling
- * back to the most recent Inbox write so a freshly-created notebook is visible
- * before the iPad has had a chance to mirror it back.
+ * Combine the app's mirror with whatever is still queued in the Inbox.
+ *
+ * The mirror wins for metadata and for every page it already has (the app is
+ * authoritative). Queued pages it lacks are added by page id. Without this, a
+ * second append made before the app imported the first would start from the
+ * stale mirror and overwrite the queued file, losing the first append.
+ */
+function mergeQueued(
+  mirror: Inkbook | null,
+  queued: Inkbook[]
+): { notebook: Inkbook; pending: boolean } | null {
+  const ordered = [...queued].sort(
+    (a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime()
+  )
+  const base = mirror ?? ordered[ordered.length - 1]
+  if (!base) return null
+
+  const byIndex = (a: Page, b: Page) => a.index - b.index
+  const pages = [...base.pages].sort(byIndex)
+  const seen = new Set(pages.map(p => p.id.toLowerCase()))
+  let pending = mirror === null
+  for (const nb of ordered) {
+    for (const page of [...nb.pages].sort(byIndex)) {
+      const key = page.id.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      pages.push(page)
+      pending = true
+    }
+  }
+  return {
+    notebook: { ...base, pages: pages.map((p, index) => ({ ...p, index })) },
+    pending
+  }
+}
+
+function tryRead(filePath: string): Inkbook | null {
+  try { return readInkbookFile(filePath) } catch { return null }
+}
+
+/**
+ * Resolve a notebook by id: the app-maintained mirror plus any pages still
+ * waiting in the Inbox.
  */
 export function readNotebookById(notebookId: string): Inkbook {
   const mirrorPath = getMcpNotebookPath(notebookId)
-  if (fs.existsSync(mirrorPath)) return readInkbookFile(mirrorPath)
-  const inboxPath = findInboxNotebookById(notebookId)
-  if (inboxPath) return readInkbookFile(inboxPath)
-  throw new Error(`Notebook ${notebookId} not found`)
+  // A mirror that exists but can't be read must surface as an error, not be
+  // treated as missing — an append would otherwise build on partial content.
+  const mirror = fs.existsSync(mirrorPath) ? readInkbookFile(mirrorPath) : null
+  const queued = findInboxNotebookPaths(notebookId)
+    .map(tryRead)
+    .filter((nb): nb is Inkbook => nb !== null)
+  const merged = mergeQueued(mirror, queued)
+  if (!merged) throw new Error(`Notebook ${notebookId} not found`)
+  return merged.notebook
 }
 
 // ── Atomic write ────────────────────────────────────────────────────────────
@@ -162,6 +207,11 @@ export function writeUpdatedNotebookToInbox(
 
 export function writeDeleteRequest(notebookId: string): string {
   getInboxRoot()
+  // Drop queued writes first: one imported after the delete request was
+  // processed would bring the notebook straight back.
+  for (const queued of findInboxNotebookPaths(notebookId)) {
+    try { fs.rmSync(queued, { force: true }) } catch {}
+  }
   const filePath = getInboxRequestPath(`delete_notebook_request_${notebookId}.json`)
   const payload = { action: 'delete_notebook', notebook_id: notebookId }
   writeJsonAtomic(filePath, payload)
@@ -170,13 +220,8 @@ export function writeDeleteRequest(notebookId: string): string {
 
 // ── List ────────────────────────────────────────────────────────────────────
 
-function summaryFromNotebook(
-  nb: Inkbook,
-  filePath: string,
-  pendingSync: boolean
-): NotebookSummary & { path: string } {
+function summaryFromNotebook(nb: Inkbook, pendingSync: boolean): NotebookSummary {
   return {
-    path: filePath,
     id: nb.id,
     title: nb.title,
     subject: nb.subject,
@@ -200,43 +245,35 @@ function readDirSafe(dir: string): string[] {
   }
 }
 
-export function listAllNotebooks(): Array<NotebookSummary & { path: string }> {
-  // Prefer the app-maintained mirror; fall back to Inbox-only entries so
-  // freshly-created notebooks show up before the iPad has mirrored them back.
-  const byId = new Map<string, NotebookSummary & { path: string }>()
-
-  let mirrorRoot: string | null = null
-  try { mirrorRoot = getMcpNotebooksRoot() } catch {}
-
-  if (mirrorRoot) {
-    for (const file of readDirSafe(mirrorRoot)) {
-      const filePath = path.join(mirrorRoot, file)
-      try {
-        const nb = readInkbookFile(filePath)
-        byId.set(nb.id.toLowerCase(), summaryFromNotebook(nb, filePath, false))
-      } catch {}
+/** Every visible notebook, mirror and queued pages combined. */
+function loadAllNotebooks(): Array<{ notebook: Inkbook; pending: boolean }> {
+  const sources = new Map<string, { mirror: Inkbook | null; queued: Inkbook[] }>()
+  const load = (root: () => string, add: (nb: Inkbook) => void) => {
+    let dir: string
+    try { dir = root() } catch { return }
+    for (const file of readDirSafe(dir)) {
+      const nb = tryRead(path.join(dir, file))
+      if (nb) add(nb)
     }
   }
-
-  let inboxRoot: string | null = null
-  try { inboxRoot = getInboxRoot() } catch {}
-
-  if (inboxRoot) {
-    for (const file of readDirSafe(inboxRoot)) {
-      const filePath = path.join(inboxRoot, file)
-      try {
-        const nb = readInkbookFile(filePath)
-        const key = nb.id.toLowerCase()
-        if (!byId.has(key)) {
-          byId.set(key, summaryFromNotebook(nb, filePath, true))
-        }
-      } catch {}
-    }
+  const entry = (nb: Inkbook) => {
+    const key = nb.id.toLowerCase()
+    let e = sources.get(key)
+    if (!e) { e = { mirror: null, queued: [] }; sources.set(key, e) }
+    return e
   }
+  load(getMcpNotebooksRoot, nb => { entry(nb).mirror = nb })
+  load(getInboxRoot, nb => { entry(nb).queued.push(nb) })
 
-  return [...byId.values()].sort(
-    (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-  )
+  return [...sources.values()]
+    .map(s => mergeQueued(s.mirror, s.queued))
+    .filter((m): m is { notebook: Inkbook; pending: boolean } => m !== null)
+}
+
+export function listAllNotebooks(): NotebookSummary[] {
+  return loadAllNotebooks()
+    .map(({ notebook, pending }) => summaryFromNotebook(notebook, pending))
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
 }
 
 // ── Search ──────────────────────────────────────────────────────────────────
@@ -246,18 +283,12 @@ export function searchNotebooks(query: string, subjectFilter?: string): SearchRe
   const subj = subjectFilter?.toLowerCase()
   const results: SearchResult[] = []
 
-  const summaries = listAllNotebooks().filter(
-    s => !subj || s.subject.toLowerCase() === subj
-  )
+  const notebooks = loadAllNotebooks()
+    .map(({ notebook }) => notebook)
+    .filter(nb => !subj || nb.subject.toLowerCase() === subj)
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
 
-  for (const summary of summaries) {
-    let nb: Inkbook
-    try {
-      nb = readInkbookFile(summary.path)
-    } catch {
-      continue
-    }
-
+  for (const nb of notebooks) {
     const titleMatch = nb.title.toLowerCase().includes(q)
     const matchingPages: Array<{ index: number; preview: string }> = []
 
