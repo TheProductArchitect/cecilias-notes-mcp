@@ -1,6 +1,7 @@
 import { ToolDefinition } from './index'
-import { validate, searchNotesSchema, toolInputSchema } from '../lib/validate'
+import { validate, searchNotesSchema } from '../lib/validate'
 import { searchNotebooks } from '../lib/inkbook'
+import { paginate } from '../lib/paginate'
 
 export const searchNotes: ToolDefinition = {
   schema: {
@@ -9,9 +10,10 @@ export const searchNotes: ToolDefinition = {
       'Search across all notebooks for a case-insensitive substring.',
       'Searches both titles and the plain-text content of every block on every page.',
       'Returns matching notebooks with the page indices where the query was found.',
-      'Optionally restrict the search to a single subject.'
+      'Optionally restrict the search to a single subject. `count` is the total;',
+      'when `next_offset` is present, call again with it as `offset` for more.'
     ].join('\n'),
-    inputSchema: toolInputSchema(searchNotesSchema)
+    input: searchNotesSchema
   },
 
   handler: async (args: unknown) => {
@@ -31,7 +33,7 @@ export const searchNotes: ToolDefinition = {
             query: input.query,
             subject: input.subject ?? null,
             count: results.length,
-            results: results.slice(0, 20)
+            ...paginate(results, input.offset, input.limit ?? 20, 'results')
           }, null, 2)
         }]
       }

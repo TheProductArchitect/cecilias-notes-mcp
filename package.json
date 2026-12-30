@@ -1,6 +1,6 @@
 {
   "name": "cecilias-notes-mcp",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "description": "MCP server for Cecilia's Notes — write notebooks from any AI agent",
   "main": "dist/index.js",
   "files": [
@@ -20,21 +20,23 @@
     "build": "tsc",
     "dev": "ts-node src/index.ts",
     "setup": "ts-node src/setup.ts",
-    "test": "npm run build && node test/smoke.mjs && node test/pending.mjs",
+    "test": "npm run build && node test/smoke.mjs && node test/pending.mjs && node test/protocol.mjs",
     "postinstall": "node scripts/build-sidecar.mjs || true",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "^20.0.0",
     "ts-node": "^10.9.0",
     "typescript": "^5.0.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20"
   },
   "os": [
     "darwin"

@@ -101,6 +101,9 @@ export interface ListNotebooksInput {
 
 export interface ReadNotebookInput {
   notebook_id: string
+  format?: 'json' | 'markdown'
+  page_start?: number
+  page_count?: number
 }
 
 export interface SearchNotesInput {

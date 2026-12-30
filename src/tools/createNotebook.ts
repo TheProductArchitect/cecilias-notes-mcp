@@ -1,5 +1,5 @@
 import { ToolDefinition } from './index'
-import { validate, createNotebookSchema, toolInputSchema } from '../lib/validate'
+import { validate, createNotebookSchema } from '../lib/validate'
 import * as fs from 'fs'
 import * as path from 'path'
 import {
@@ -106,7 +106,7 @@ export const createNotebook: ToolDefinition = {
       '',
       'Returns the notebook id — save it to append more pages, read, or delete later.'
     ].join('\n'),
-    inputSchema: toolInputSchema(createNotebookSchema)
+    input: createNotebookSchema
   },
 
   handler: async (args: unknown) => {

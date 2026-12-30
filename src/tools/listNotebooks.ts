@@ -1,6 +1,7 @@
 import { ToolDefinition } from './index'
-import { validate, listNotebooksSchema, toolInputSchema } from '../lib/validate'
+import { validate, listNotebooksSchema } from '../lib/validate'
 import { listAllNotebooks } from '../lib/inkbook'
+import { paginate } from '../lib/paginate'
 
 export const listNotebooks: ToolDefinition = {
   schema: {
@@ -12,9 +13,10 @@ export const listNotebooks: ToolDefinition = {
       'are visible before the iPad has had a chance to mirror them back.',
       'Returns id, title, subject, created_at, updated_at, page_count, page_size,',
       'page_template, agent, pending_sync — but not page content. Use read_notebook for content.',
-      'Results are sorted by most recently updated.'
+      'Results are sorted by most recently updated. `count` is the total; when',
+      '`next_offset` is present, call again with it as `offset` for more.'
     ].join('\n'),
-    inputSchema: toolInputSchema(listNotebooksSchema)
+    input: listNotebooksSchema
   },
 
   handler: async (args: unknown) => {
@@ -37,7 +39,7 @@ export const listNotebooks: ToolDefinition = {
           type: 'text' as const,
           text: JSON.stringify({
             count: notebooks.length,
-            notebooks
+            ...paginate(notebooks, input.offset, input.limit ?? 100, 'notebooks')
           }, null, 2)
         }]
       }

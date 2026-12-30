@@ -1,5 +1,5 @@
 import { ToolDefinition } from './index'
-import { validate, listSubjectsSchema, toolInputSchema } from '../lib/validate'
+import { validate, listSubjectsSchema } from '../lib/validate'
 import { listAllSubjects } from '../lib/inkbook'
 
 export const listSubjects: ToolDefinition = {
@@ -25,7 +25,7 @@ export const listSubjects: ToolDefinition = {
       '',
       'Returns: { count, subjects: [ { subject, count } ] }'
     ].join('\n'),
-    inputSchema: toolInputSchema(listSubjectsSchema)
+    input: listSubjectsSchema
   },
 
   handler: async (args: unknown) => {
