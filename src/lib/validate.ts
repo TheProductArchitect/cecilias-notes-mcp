@@ -1,6 +1,4 @@
 import { z } from 'zod'
-import { zodToJsonSchema } from 'zod-to-json-schema'
-import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 
 // ── Block schemas (shared between create_notebook and append_to_notebook) ───
 
@@ -89,18 +87,32 @@ export const appendToNotebookSchema = z.object({
 
 export const listNotebooksSchema = z.object({
   subject: z.string().optional()
-    .describe('Filter to a single subject (case-insensitive).')
+    .describe('Filter to a single subject (case-insensitive).'),
+  limit: z.number().int().min(1).max(200).optional()
+    .describe('Most results to return. Default 100.'),
+  offset: z.number().int().min(0).optional()
+    .describe('Results to skip; pass next_offset from the previous call.')
 }).describe('Inputs for list_notebooks.')
 
 export const readNotebookSchema = z.object({
-  notebook_id: uuidSchema
+  notebook_id: uuidSchema,
+  format: z.enum(['json', 'markdown']).optional()
+    .describe('"json" (default) returns typed blocks; "markdown" returns compact text, best for reading or summarising.'),
+  page_start: z.number().int().min(0).optional()
+    .describe('First page to return, counted from 0. Default 0.'),
+  page_count: z.number().int().min(1).max(500).optional()
+    .describe('Most pages to return. Default: all.')
 }).describe('Inputs for read_notebook.')
 
 export const searchNotesSchema = z.object({
   query: z.string().min(1).max(500)
     .describe('Case-insensitive substring to search for.'),
   subject: z.string().optional()
-    .describe('Optional subject filter (case-insensitive).')
+    .describe('Optional subject filter (case-insensitive).'),
+  limit: z.number().int().min(1).max(200).optional()
+    .describe('Most results to return. Default 20.'),
+  offset: z.number().int().min(0).optional()
+    .describe('Results to skip; pass next_offset from the previous call.')
 }).describe('Inputs for search_notes.')
 
 export const deleteNotebookSchema = z.object({
@@ -108,26 +120,6 @@ export const deleteNotebookSchema = z.object({
 }).describe('Inputs for delete_notebook.')
 
 export const listSubjectsSchema = z.object({}).describe('No input.')
-
-// ── Bridge to MCP tool inputSchema ──────────────────────────────────────────
-
-/**
- * Convert a zod schema into the JSON Schema shape MCP expects for `tool.inputSchema`.
- * Strips wrapper metadata zod-to-json-schema adds ($schema, $ref into definitions).
- */
-export function toolInputSchema(schema: z.ZodTypeAny): Tool['inputSchema'] {
-  // Cast to any to keep zod-to-json-schema's generics from blowing up on the
-  // discriminated-union (TS2589) — runtime behaviour is unaffected.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = zodToJsonSchema(schema as any, { target: 'jsonSchema7', $refStrategy: 'none' }) as Record<string, unknown>
-  delete json.$schema
-  delete json.default
-  // MCP expects type === 'object' at the top level.
-  if (json.type !== 'object') {
-    throw new Error('toolInputSchema: top-level zod schema must be a z.object()')
-  }
-  return json as Tool['inputSchema']
-}
 
 export function validate<S extends z.ZodTypeAny>(
   schema: S,
@@ -139,8 +131,8 @@ export function validate<S extends z.ZodTypeAny>(
   if (result.success) {
     return { success: true, data: result.data as z.infer<S> }
   }
-  const messages = result.error.errors
-    .map((e: z.ZodIssue) => `  • ${e.path.join('.')}: ${e.message}`)
+  const messages = result.error.issues
+    .map(e => `  • ${e.path.join('.')}: ${e.message}`)
     .join('\n')
   return {
     success: false,

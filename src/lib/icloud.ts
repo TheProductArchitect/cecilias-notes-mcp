@@ -79,29 +79,27 @@ export function getMcpNotebookPath(notebookId: string): string {
 }
 
 /**
- * Fallback to find a notebook the app hasn't mirrored yet — scan Inbox for a
- * file whose top-level `id` matches the requested id (case-insensitive).
+ * Every queued Inbox file for `notebookId` (case-insensitive). A notebook can
+ * have several at once: the title-named create file plus the UUID-named append.
  */
-export function findInboxNotebookById(notebookId: string): string | null {
+export function findInboxNotebookPaths(notebookId: string): string[] {
   let inbox: string
-  try { inbox = getInboxRoot() } catch { return null }
+  try { inbox = getInboxRoot() } catch { return [] }
   const wantedId = notebookId.toLowerCase()
-  const wantedName = `${notebookId}.inkbook`.toLowerCase()
   let entries: string[]
-  try { entries = fs.readdirSync(inbox) } catch { return null }
+  try { entries = fs.readdirSync(inbox) } catch { return [] }
+  const found: string[] = []
   for (const entry of entries) {
     if (!entry.endsWith('.inkbook')) continue
     const full = path.join(inbox, entry)
-    if (entry.toLowerCase() === wantedName) return full
     try {
-      const raw = fs.readFileSync(full, 'utf-8')
-      const parsed = JSON.parse(raw)
+      const parsed = JSON.parse(fs.readFileSync(full, 'utf-8'))
       if (typeof parsed?.id === 'string' && parsed.id.toLowerCase() === wantedId) {
-        return full
+        found.push(full)
       }
     } catch {}
   }
-  return null
+  return found
 }
 
 export function getInboxNotebookPath(notebookId: string): string {

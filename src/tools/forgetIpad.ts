@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ToolDefinition } from './index'
-import { validate, toolInputSchema } from '../lib/validate'
+import { validate } from '../lib/validate'
 import { forgetPeer } from '../lib/multipeer'
 
 const forgetIpadSchema = z.object({
@@ -20,7 +20,7 @@ export const forgetIpad: ToolDefinition = {
       '',
       'Returns: { ok: bool, peer }.'
     ].join('\n'),
-    inputSchema: toolInputSchema(forgetIpadSchema)
+    input: forgetIpadSchema
   },
 
   handler: async (args: unknown) => {

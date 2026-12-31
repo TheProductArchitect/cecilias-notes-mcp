@@ -1,5 +1,5 @@
 import { ToolDefinition } from './index'
-import { validate, appendToNotebookSchema, toolInputSchema } from '../lib/validate'
+import { validate, appendToNotebookSchema } from '../lib/validate'
 import {
   readNotebookById,
   buildPage,
@@ -61,7 +61,7 @@ export const appendToNotebook: ToolDefinition = {
       '}',
       '```'
     ].join('\n'),
-    inputSchema: toolInputSchema(appendToNotebookSchema)
+    input: appendToNotebookSchema
   },
 
   handler: async (args: unknown) => {

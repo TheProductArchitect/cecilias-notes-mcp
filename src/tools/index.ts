@@ -1,4 +1,4 @@
-import { Tool } from '@modelcontextprotocol/sdk/types.js'
+import { z } from 'zod'
 import { createNotebook } from './createNotebook'
 import { appendToNotebook } from './appendToNotebook'
 import { listNotebooks } from './listNotebooks'
@@ -11,7 +11,7 @@ import { listPairedIpads } from './listPairedIpads'
 import { forgetIpad } from './forgetIpad'
 
 export interface ToolDefinition {
-  schema: Tool
+  schema: { name: string; description: string; input: z.ZodObject }
   handler: (args: unknown) => Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }>
 }
 

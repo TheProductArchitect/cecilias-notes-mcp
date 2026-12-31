@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ToolDefinition } from './index'
-import { validate, toolInputSchema } from '../lib/validate'
+import { validate } from '../lib/validate'
 import { listPairedPeers, discoverPeers } from '../lib/multipeer'
 
 const listPairedIpadsSchema = z.object({
@@ -21,7 +21,7 @@ export const listPairedIpads: ToolDefinition = {
       '',
       'Returns: { paired: [...names], nearby: [{ peer, paired }], reachable: bool, fallback_reason? }'
     ].join('\n'),
-    inputSchema: toolInputSchema(listPairedIpadsSchema)
+    input: listPairedIpadsSchema
   },
 
   handler: async (args: unknown) => {

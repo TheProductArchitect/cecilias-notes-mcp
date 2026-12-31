@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema
-} from '@modelcontextprotocol/sdk/types.js'
-import { toolRegistry } from './tools/index'
+import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { createServer } from './server'
 import {
   iCloudAvailable,
   CONTAINER_ROOT,
@@ -46,11 +41,6 @@ if (argv.includes('--help') || argv.includes('-h')) {
   process.exit(0)
 }
 
-const server = new Server(
-  { name: 'cecilias-notes-mcp', version: pkg.version },
-  { capabilities: { tools: {} } }
-)
-
 if (!iCloudAvailable()) {
   // Soft-fail: keep the server running so the model can surface a helpful error
   // through a tool call. Hard-exiting here shows up as an opaque "server failed
@@ -58,28 +48,8 @@ if (!iCloudAvailable()) {
   process.stderr.write(`\ncecilias-notes-mcp: ${ICLOUD_MISSING_MESSAGE}\n\n`)
 }
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: Object.values(toolRegistry).map(t => t.schema)
-}))
-
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const tool = toolRegistry[request.params.name]
-
-  if (!tool) {
-    return {
-      content: [{
-        type: 'text' as const,
-        text: `Unknown tool: "${request.params.name}". ` +
-              `Available tools: ${Object.keys(toolRegistry).join(', ')}`
-      }],
-      isError: true
-    }
-  }
-
-  return tool.handler(request.params.arguments ?? {})
+// One factory serves both the current protocol revision and older clients.
+serveStdio(createServer, {
+  onerror: err => process.stderr.write(`cecilias-notes-mcp: ${err.message}\n`)
 })
-
-const transport = new StdioServerTransport()
-server.connect(transport).then(() => {
-  process.stderr.write(`cecilias-notes-mcp v${pkg.version} running\n`)
-})
+process.stderr.write(`cecilias-notes-mcp v${pkg.version} running\n`)

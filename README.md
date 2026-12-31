@@ -36,7 +36,7 @@ Full path on macOS:
 - macOS (any recent version)
 - iCloud Drive enabled
 - Cecilia's Notes installed on your iPad, signed in to the same Apple ID
-- Node.js 18+
+- Node.js 20+
 - Claude Desktop or any MCP-compatible client
 
 ## Installation
@@ -130,6 +130,19 @@ Agent: [calls pair_ipad(peer="Venu's iPad", code="481294") → ok: true]
 | `CECILIAS_NOTES_SIDECAR_PATH=/path` | Use this binary path for the sidecar (testing). |
 | `CECILIAS_NOTES_CONTAINER=/path` | Override the iCloud container root (testing). |
 
+## Protocol support
+
+Implements the [2026-07-28 MCP specification](https://modelcontextprotocol.io/specification/2026-07-28)
+and still serves clients that use the older `initialize` handshake.
+
+- **Tools** carry a title, read-only / destructive hints and an output schema.
+  Results come back both as text and as `structuredContent`.
+- **Resources**: the 100 most recently updated notebooks are listed as
+  `cecilias-notes://notebooks/<uuid>` (Markdown); any notebook can be read by id.
+- **Prompts**: `save_conversation`, `study_guide`, `summarize_notebook`.
+
+Drawings, images and recordings are not exposed.
+
 ## Tools
 
 ### `list_subjects`
@@ -212,21 +225,31 @@ List the notebooks in the MCP mirror. Returns summaries only — no page content
 
 **Input**
 ```jsonc
-{ "subject": "Research" }   // optional, case-insensitive
+{
+  "subject": "Research",    // optional, case-insensitive
+  "limit": 100,             // optional, default 100, max 200
+  "offset": 0               // optional; pass next_offset from the last call
+}
 ```
 
-**Returns** `{ count, notebooks: [ { id, title, subject, created_at, updated_at, page_count, page_size, page_template, agent } ] }`
+**Returns** `{ count, next_offset?, notebooks: [ { id, title, subject, created_at, updated_at, page_count, page_size, page_template, agent } ] }`
 
 ### `read_notebook`
 
-Read the full content of a notebook from the MCP mirror.
+Read a notebook: the MCP mirror plus any pages still queued for the app.
 
 **Input**
 ```jsonc
-{ "notebook_id": "<uuid>" }
+{
+  "notebook_id": "<uuid>",  // required
+  "format": "markdown",     // optional: "json" (default) or "markdown"
+  "page_start": 0,          // optional, 0-based
+  "page_count": 10          // optional, default: all pages
+}
 ```
 
-**Returns** the complete `.inkbook` object with all pages and blocks.
+**Returns** the `.inkbook` object, or `{ id, title, subject, updated_at, markdown }`,
+plus `total_pages` and, when there is more, `next_page_start`.
 
 ### `search_notes`
 
@@ -237,11 +260,13 @@ MCP mirror. Returns the page indices where each match occurred.
 ```jsonc
 {
   "query": "morocco",       // required
-  "subject": "Travel"       // optional
+  "subject": "Travel",      // optional
+  "limit": 20,              // optional, default 20, max 200
+  "offset": 0               // optional; pass next_offset from the last call
 }
 ```
 
-**Returns** `{ query, subject, count, results: [ { notebook_id, title, subject, title_match, matching_pages: [ { index, preview } ] } ] }`
+**Returns** `{ query, subject, count, next_offset?, results: [ { notebook_id, title, subject, title_match, matching_pages: [ { index, preview } ] } ] }`
 
 ### `delete_notebook`
 

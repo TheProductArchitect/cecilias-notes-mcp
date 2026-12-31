@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ToolDefinition } from './index'
-import { validate, toolInputSchema } from '../lib/validate'
+import { validate } from '../lib/validate'
 import { pairPeer, discoverPeers } from '../lib/multipeer'
 
 const pairIpadSchema = z.object({
@@ -36,7 +36,7 @@ export const pairIpad: ToolDefinition = {
       '  | no_peer_visible | hmac_rejected | sidecar_unavailable | session_failed',
       '  | keychain_write_failed.'
     ].join('\n'),
-    inputSchema: toolInputSchema(pairIpadSchema)
+    input: pairIpadSchema
   },
 
   handler: async (args: unknown) => {
